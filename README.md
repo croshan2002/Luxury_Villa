@@ -37,7 +37,9 @@ NEXT_PUBLIC_SITE_URL=https://your-domain.com
 | A whole villa built from extents (walls, glass runs with mullions, slabs, soft rounded furniture) with world-space UVs so textures keep their real scale | `Villa`, `B`, `R`, `Glass`, `worldBox` |
 | Photoreal pass: procedural, tileable textures drawn on canvas at load (limestone slabs, teak decking, plaster, Athangudi tiles, pool mosaic, granite, linen, lawn, sand), no image downloads | `components/three/textures.js` |
 | The physical sky (with drifting clouds and a navy night) rendered into a PMREM environment map, so glass, water and brass reflect the real sky of the hour | `useSkyEnvironment`, `makeSky` in `Scene.jsx` |
-| A real pool basin with an infinity edge, rippling water (two normal-map layers drifting across each other) and a reflective sea | `Pool`, `Ground`, `useMats` |
+| A real pool basin with an infinity edge and rippling water (two normal-map layers drifting across each other) | `Pool`, `Ground`, `useMats` |
+| The sea: Gerstner waves rolling in from the east, run-up on the sloping beach, turquoise shallows, breaking surf lines and shore foam, reflections kept above the horizon | `components/three/Sea.jsx` |
+| A teak pivot door that is shut when you arrive and swings open as you walk up to it | `PivotDoor` in `Scene.jsx` |
 | Coconut palms with swaying fronds, a leaf-card tamarind and frangipani, and wind-blown instanced grass, all on one shared breeze | `components/three/Plants.jsx` |
 | Post-processing: N8AO ambient occlusion, bloom on the lamps, ACES tone mapping, a light vignette | `Post` in `Scene.jsx` |
 | A natural walking camera: weighted easing, footstep bob and sway in step with distance walked, breathing when still (off with reduced motion) | `Walker` |

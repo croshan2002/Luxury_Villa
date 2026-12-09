@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { walk, prefersReducedMotion } from '@/lib/store'
 import { Palms, BroadTree, Grass, useWind, wind } from './Plants'
+import Sea, { BEACH } from './Sea'
 import {
   plasterTexture,
   limestoneTexture,
@@ -174,6 +175,7 @@ function useMats() {
       coping: std({ map: stoneFloor, roughness: 0.6, color: '#f2ece2' }),
       deck: std({ map: deckMap, bumpMap: deckMap, bumpScale: 1.4, roughness: 0.78 }),
       teak: std({ map: teakMap, roughness: 0.5 }),
+      teakDoor: std({ map: (() => { const t = teakMap.clone(); t.rotation = Math.PI / 2; t.needsUpdate = true; return t })(), roughness: 0.45 }),
       oak: std({ map: oakMap, roughness: 0.55 }),
       bronze: std({ color: '#3d3126', metalness: 0.85, roughness: 0.38 }),
       brass: std({ color: '#b48a4e', metalness: 1, roughness: 0.3 }),
@@ -265,7 +267,7 @@ function Ground({ mats }) {
     const uv = g.attributes.uv
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i)
-      p.setY(i, x > -2 ? -(x + 2) * 0.045 : 0.0)
+      p.setY(i, x > BEACH.start - 37 ? -(x - (BEACH.start - 37)) * BEACH.slope : 0.0)
       uv.setXY(i, uv.getX(i) * 30, uv.getY(i) * 200)
     }
     g.computeVertexNormals()
@@ -276,9 +278,7 @@ function Ground({ mats }) {
     <group>
       <mesh geometry={lawn} material={mats.grass} receiveShadow />
       <mesh geometry={beach} material={mats.sand} receiveShadow />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[170, -0.35, 0]} material={mats.sea} receiveShadow>
-        <planeGeometry args={[300, 600]} />
-      </mesh>
+      <Sea material={mats.sea} />
     </group>
   )
 }
@@ -363,6 +363,47 @@ function Pendant({ p, r = 0.14, mats, drop = 1.2 }) {
   )
 }
 
+/* ---------------- the front door: shut when you arrive, swings open as you walk up ---------------- */
+const DOOR = { x: -14.1, pivot: -0.85, width: 2.52, height: 2.88, z1: -1.26 }
+
+function PivotDoor({ mats }) {
+  const leaf = useRef()
+  const open = useRef(0)
+  const { camera } = useThree()
+  useFrame((_, dt) => {
+    if (!leaf.current) return
+    const c = camera.position
+    // opens as you approach, stays open once you are inside, closes again if you walk back out
+    const d = Math.hypot(c.x - DOOR.x, c.z)
+    const target = c.x > DOOR.x - 0.3 ? 1 : 1 - THREE.MathUtils.smoothstep(d, 2.6, 6.5)
+    open.current = prefersReducedMotion ? target : THREE.MathUtils.damp(open.current, target, 2.4, Math.min(dt, 0.1))
+    // a heavy door: slow to start, slow to settle
+    const e = open.current * open.current * (3 - 2 * open.current)
+    leaf.current.rotation.y = e * (Math.PI / 2) * 0.97
+  })
+  const pz = DOOR.pivot
+  const near = pz - DOOR.z1 // leaf width on the short side of the pivot
+  return (
+    <group position={[DOOR.x, F + 0.01, pz]} ref={leaf}>
+      {/* the leaf runs from -near to (width - near) along z, so it fills the opening when shut */}
+      <mesh position={[0, DOOR.height / 2, DOOR.width / 2 - near]} material={mats.teakDoor} castShadow receiveShadow geometry={worldBox(0.07, DOOR.height, DOOR.width)} />
+      {/* full-height brass pulls, inside and out */}
+      {[-0.07, 0.07].map((x) => (
+        <group key={x}>
+          <mesh position={[x, 1.25, DOOR.width - near - 0.22]} material={mats.brass} castShadow>
+            <boxGeometry args={[0.025, 1.3, 0.035]} />
+          </mesh>
+          {[0.68, 1.82].map((y) => (
+            <mesh key={y} position={[x / 2, y, DOOR.width - near - 0.22]} material={mats.brass}>
+              <boxGeometry args={[0.07, 0.025, 0.025]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  )
+}
+
 function Villa({ mats }) {
   return (
     <group>
@@ -400,10 +441,7 @@ function Villa({ mats }) {
       <B x={[-14.2, -14]} y={[3.9, 6.6]} z={[-7, -1.3]} mat={mats.plaster} />
       <B x={[-14.25, -14.15]} y={[F, 3.2]} z={[-1.35, -1.3]} mat={mats.bronze} />
       <B x={[-14.25, -14.15]} y={[F, 3.2]} z={[1.3, 1.35]} mat={mats.bronze} />
-      <mesh position={[-13.6, F + 1.45, -0.4]} rotation={[0, 1.2, 0]} material={mats.teak} castShadow receiveShadow geometry={worldBox(1.5, 2.9, 0.08)} />
-      <mesh position={[-13.62, F + 1.1, -0.98]} rotation={[0, 1.2, 0]} material={mats.brass} castShadow>
-        <boxGeometry args={[0.03, 0.9, 0.04]} />
-      </mesh>
+      <PivotDoor mats={mats} />
 
       {/* living: north wall, art, roof, glass to the deck */}
       <B x={[-14, 2]} y={[F, 6.6]} z={[-7.2, -7]} mat={mats.plasterDark} />
@@ -588,7 +626,8 @@ function useSkyEnvironment() {
     env.last.copy(dir)
     env.sky.material.uniforms.sunPosition.value.copy(dir)
     env.sky.material.uniforms.nightTint.value.copy(NIGHT_SKY).multiplyScalar(night)
-    env.groundMat.color.setRGB(0.29 * day + 0.01, 0.33 * day + 0.012, 0.22 * day + 0.015)
+    // below the horizon the house sees mostly sea and sand, so reflections there are a grey-blue, not green
+    env.groundMat.color.setRGB(0.3 * day + 0.01, 0.36 * day + 0.012, 0.38 * day + 0.02)
     const rt = env.pmrem.fromScene(env.s, 0, 0.1, 1000)
     scene.environment = rt.texture
     env.rt?.dispose()
@@ -728,7 +767,7 @@ const PATH = [
   [8.6, EYE, 7.5],
   [9.2, EYE, 4.4],
   [6.2, EYE + 0.05, 2.4],
-  [4.0, EYE + 0.3, -1.5],
+  [4.0, EYE + 0.55, -1.5],
 ]
 // where to look at each part of the walk (blended along the path)
 const LOOKS = [
