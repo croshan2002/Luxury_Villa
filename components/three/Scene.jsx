@@ -140,8 +140,8 @@ function artTexture() {
 
 function useMats() {
   return useMemo(() => {
-    const plasterMap = plasterTexture('#e4dfd5')
-    const plasterDarkMap = plasterTexture('#d8d1c5')
+    const plasterMap = plasterTexture('#e2d3bd')
+    const plasterDarkMap = plasterTexture('#d3c3ab')
     const stoneFloor = limestoneTexture()
     const deckMap = woodTexture({ light: '#a88158', dark: '#6b4a2f', seed: 7 })
     const teakMap = woodTexture({ plank: 0.3, length: 3, light: '#8a5a35', dark: '#4f2f1a', gap: false, seed: 13, metres: 1.2, size: 512 })
@@ -580,19 +580,23 @@ function Villa({ mats }) {
 
 /* ---------------- light: sun from the hour, a physical sky, lamps at night ---------------- */
 // three's physical sky goes pitch black once the sun is down; a real night over the sea is a deep navy
-function makeSky(scale) {
+// `exposure` < 1 keeps the visible sky a clear blue instead of a white glare behind the white villa
+function makeSky(scale, exposure = 1) {
   const sky = new Sky()
   sky.scale.setScalar(scale)
   const m = sky.material
   m.uniforms.nightTint = { value: new THREE.Color(0, 0, 0) }
+  m.uniforms.skyExposure = { value: exposure }
   m.fragmentShader = m.fragmentShader
-    .replace('uniform float time;', 'uniform float time;\nuniform vec3 nightTint;')
-    .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb += nightTint * (1.0 - 0.6 * clamp(normalize(vWorldPosition - cameraPosition).y, 0.0, 1.0));\n#include <tonemapping_fragment>')
+    .replace('uniform float time;', 'uniform float time;\nuniform vec3 nightTint;\nuniform float skyExposure;')
+    .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= skyExposure;\ngl_FragColor.rgb += nightTint * (1.0 - 0.6 * clamp(normalize(vWorldPosition - cameraPosition).y, 0.0, 1.0));\n#include <tonemapping_fragment>')
   const u = m.uniforms
-  u.turbidity.value = 4
-  u.rayleigh.value = 1.3
-  u.mieCoefficient.value = 0.005
-  u.mieDirectionalG.value = 0.82
+  // a clean coastal sky: less haze, a tighter glow round the sun, so a low morning sun doesn't
+  // bleach half the sky white
+  u.turbidity.value = 2.6
+  u.rayleigh.value = 1.6
+  u.mieCoefficient.value = 0.0022
+  u.mieDirectionalG.value = 0.9
   return sky
 }
 const NIGHT_SKY = new THREE.Color(0.012, 0.022, 0.05)
@@ -646,13 +650,13 @@ function Daylight({ hour, mats }) {
   const dir = useMemo(() => new THREE.Vector3(), [])
   const warm = useMemo(() => new THREE.Color('#ff9a52'), [])
   const white = useMemo(() => new THREE.Color('#fff4e3'), [])
-  const fogDay = useMemo(() => new THREE.Color('#c9dbe2'), [])
+  const fogDay = useMemo(() => new THREE.Color('#a9c6d6'), [])
   const fogDusk = useMemo(() => new THREE.Color('#e0b89a'), [])
   const fogNight = useMemo(() => new THREE.Color('#0a121c'), [])
   const tmp = useMemo(() => new THREE.Color(), [])
   const updateEnv = useSkyEnvironment()
   const sky = useMemo(() => {
-    const s = makeSky(450)
+    const s = makeSky(450, 0.6)
     const u = s.material.uniforms
     u.cloudCoverage.value = 0.38
     u.cloudDensity.value = 0.45
@@ -708,7 +712,7 @@ function Daylight({ hour, mats }) {
     <>
       <primitive object={sky} />
       <Stars ref={stars} radius={200} depth={40} count={2500} factor={3} saturation={0} fade speed={0} />
-      <fog attach="fog" args={['#c9dbe2', 110, 420]} />
+      <fog attach="fog" args={['#a9c6d6', 110, 420]} />
       <directionalLight ref={moon} position={[-30, 50, 20]} color="#8fa6d6" intensity={0} />
       <hemisphereLight ref={hemi} args={['#dfefff', '#5b6b44', 0.3]} />
       <directionalLight
@@ -845,10 +849,16 @@ function Walker() {
 }
 
 function Post() {
+  // bloom is for the lamps and the pool lights: by day a bright sky would spread a milky veil over
+  // everything, so it fades in only as the evening comes on
+  const bloom = useRef()
+  useFrame(() => {
+    if (bloom.current) bloom.current.intensity = 0.06 + walk.night * 0.55
+  })
   return (
     <EffectComposer multisampling={4}>
       <N8AO aoRadius={1.4} distanceFalloff={0.5} intensity={2.4} quality="medium" halfRes />
-      <Bloom mipmapBlur luminanceThreshold={1.1} luminanceSmoothing={0.3} intensity={0.55} />
+      <Bloom ref={bloom} mipmapBlur luminanceThreshold={1.6} luminanceSmoothing={0.25} intensity={0.06} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <HueSaturation saturation={-0.06} />
       <Vignette offset={0.28} darkness={0.42} />
